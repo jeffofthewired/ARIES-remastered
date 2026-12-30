@@ -1,0 +1,141 @@
+\section{Data Structures}
+\label{sec:data_structures}
+
+This section describes the major data structures that are used by \sysname.
+
+\subsection{Log Records}
+\label{sec:log_records}
+
+Below, we describe the important fields that may be present in different types
+of log records.
+
+\paragraph{LSN.}
+Address of the first byte of the log record in the ever-growing log address
+space.
+This is a monotonically increasing value.
+This is shown here as a field only to make it easier to describe \sysname.
+The LSN need not actually be stored in the record.
+
+\paragraph{Type.}
+Indicates whether this is a compensation record (`compensation'), a regular
+update record (`update'), a commit protocol-related record (e.g., `prepare'), or
+a nontransaction-related record (e.g., `OSfile\_return').
+
+\paragraph{TransID.}
+Identifier of the transaction, if any, that wrote the log record.
+
+\paragraph{PrevLSN.}
+LSN of the preceding log record written by the same transaction.
+This field has a value of zero in nontransaction-related records and in the
+first log record of a transaction, thus avoiding the need for an explicit begin
+transaction log record.
+
+\paragraph{PageID.}
+Present only in records of type `update' or `compensation'. The identifier of
+the page to which the updates of this record were applied.
+This PageID will normally consist of two parts: an objectID (e.g.,
+tablespaceID), and a page number within that object.
+\sysname can deal with a log record that contains updates for multiple pages.
+For ease of exposition, we assume that only one page is involved.
+
+\paragraph{UndoNxtLSN.}
+Present only in CLRs.
+It is the LSN of the next log record of this transaction that is to be processed
+during rollback.
+That is, UndoNxtLSN is the value of PrevLSN of the log record that the current
+log record is compensating.
+If there are no more log records to be undone, then this field contains a zero.
+
+\paragraph{Data.}
+This is the redo and/or undo data that describes the update that was performed.
+CLRs contain only redo information since they are never undone.
+Updates can be logged in a logical fashion.
+Changes to some fields (e.g., amount of free space) of that page need not be
+logged since they can be easily derived.
+The undo information and the redo information for the entire object need not be
+logged.
+It suffices if the changed fields alone are logged.
+For increment or decrement types of operations, before and after-images of the
+field are not needed.
+Information about the type of operation and the decrement or increment amount is
+enough.
+The information here would also be used to determine the appropriate action
+routine to be used to perform the redo and/or undo of this log record.
+
+\subsection{Page Structure}
+\label{sec:page_structure}
+
+One of the fields in every page of the database is the \emph{page\_LSN} field.
+It contains the LSN of the log record that describes the latest update to the
+page.
+This record may be a regular update record or a CLR. \sysname expects the buffer
+manager to enforce the WAL protocol.
+Except for this, \sysname does not place any restrictions on the buffer page
+replacement policy.
+The steal buffer management policy may be used.
+In-place updating is performed on nonvolatile storage.
+Updates are applied immediately and directly to the buffer version of the page
+containing the object.
+That is, no deferred updating as in INGRES~\citep{rowe1986commercial} is
+performed.
+If it is found desirable, deferred updating and, consequently, deferred logging
+can be implemented.
+\sysname is flexible enough not to preclude those policies from being
+implemented.
+
+\subsection{Transaction Table}
+\label{sec:transaction_table}
+
+A table called the \emph{transaction table} is used during restart recovery to
+track the state of active transactions.
+The table is initialized during the analysis pass from the most recent
+checkpoint's record(s) and is modified during the analysis of the log records
+written after the beginning of that checkpoint.
+During the undo pass, the entries of the table are also modified.
+If a checkpoint is taken during restart recovery, then the contents of the table
+will be included in the checkpoint record(s).
+The same table is also used during normal processing by the transaction manager.
+A description of the important fields of the transaction table follows:
+
+\paragraph{TransID.}
+Transaction ID.
+
+\paragraph{State.}
+Commit state of the transaction: prepared (`P'---also called in-doubt) or
+unprepared (`U').
+
+\paragraph{LastLSN.}
+The LSN of the latest log record written by the transaction.
+
+\paragraph{UndoNxtLSN.}
+The LSN of the next record to be processed during rollback.
+If the most recent log record written or seen for this transaction is an
+undoable non-CLR log record, then this field's value will be set to LastLSN. If
+that most recent log record is a CLR, then this field's value is set to the
+UndoNxtLSN value from that CLR.
+
+\subsection{Dirty\_Pages Table}
+\label{sec:dirty_pages_table}
+
+A table called the \emph{dirty\_pages table} is used to represent information
+about dirty buffer pages during normal processing.
+This table is also used during restart recovery.
+The actual implementation of this table may be done using hashing or via the
+deferred-writes queue mechanism of~\citep{teng1984managing}.
+Each entry in the table consists of two fields: PageID and \emph{RecLSN}
+(recovery LSN).
+During normal processing, when a nondirty page is being fixed in the buffers
+with the intention to modify, the buffer manager records in the buffer pool (BP)
+dirty\_pages table, as RecLSN, the current end-of-log LSN, which will be the LSN
+of the next log record to be written.
+The value of RecLSN indicates from what point in the log there may be updates
+which are, possibly, not yet in the nonvolatile storage version of the page.
+Whenever pages are written back to nonvolatile storage, the corresponding
+entries in the BP dirty\_pages table are removed.
+The contents of this table are included in the checkpoint record(s) that is
+written during normal processing.
+The \emph{restart} dirty\_pages table is initialized from the latest
+checkpoint's record(s) and is modified during the analysis of the other records
+during the analysis pass.
+The minimum RecLSN value in the table gives the starting point for the redo pass
+during restart recovery.

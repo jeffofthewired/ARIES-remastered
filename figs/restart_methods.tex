@@ -1,0 +1,53 @@
+% Columns: x=0.4 oldest point reached, x=2 end of the dashed (variable) part,
+% x=5 last checkpoint, x=10 failure.
+\begin{tikzpicture}[fig,
+    analysis/.style={callout, figMuted, line width=1.1pt},
+    redo/.style={prev, line width=1.1pt},
+    undo/.style={pointer, line width=1.1pt},
+    pass/.style={note, fill=figPanel, inner xsep=3pt, inner ysep=0pt},
+    aries pass/.style={pass, fill=figBlue!9}]
+  % the log
+  \node[anchor=east] at (-0.6,0) {Log};
+  \draw[log line] (0,0) -- (10.8,0);
+  \node[checkpoint] at (5,0) {C};
+  \failure{10}
+  \node[note] at (5,0.5) {Checkpoint};
+  \node[note, text=figRed] at (10,0.62) {Failure};
+  % panels
+  \begin{scope}[on background layer]
+    \fill[panel] (0,-0.75) rectangle (10.4,-2.35);
+    \fill[panel] (0,-2.6) rectangle (10.4,-4.2);
+    \fill[panel] (0,-4.45) rectangle (10.4,-5.55);
+    \draw[figBlue, line width=1.4pt, fill=figBlue!9, rounded corners=3pt]
+      (0,-5.8) rectangle (10.4,-7.4);
+    \draw[figMuted!60, densely dotted, line width=0.7pt] (5,-0.3) -- (5,-7.4) (10,-0.45) -- (10,-7.4);
+  \end{scope}
+  \node[anchor=east] at (-0.6,-1.55) {DB2};
+  \node[anchor=east] at (-0.6,-3.4) {System R};
+  \node[anchor=east] at (-0.6,-5) {IMS};
+  \node[anchor=east, text=figBlue] at (-0.6,-6.6) {\sysname};
+  % DB2
+  \draw[analysis] (5,-1.05) -- node[pass] {Analysis} (10,-1.05);
+  \draw[redo, -, densely dashed] (0.9,-1.55) -- (2,-1.55);
+  \draw[redo] (2,-1.55) -- (10,-1.55);  \node[pass] at (7.5,-1.55) {Redo nonlosers};
+  \draw[undo, -] (10,-2.05) -- (2,-2.05); \node[pass] at (7.5,-2.05) {Undo losers};
+  \draw[undo, densely dashed] (2,-2.05) -- (0.4,-2.05);
+  % System R
+  \draw[analysis] (5,-2.9) -- node[pass] {Analysis} (10,-2.9);
+  \draw[undo, -] (5,-3.4) -- node[pass] {Undo losers} (2,-3.4);
+  \draw[undo, densely dashed] (2,-3.4) -- (0.4,-3.4);
+  \draw[redo] (5,-3.9) -- node[pass] {Redo nonlosers} (10,-3.9);
+  % IMS
+  \draw[redo, -, densely dashed] (0.9,-4.75) -- (2,-4.75);
+  \draw[redo] (2,-4.75) -- (10,-4.75);
+  \node[pass] at (6,-4.75) {Redo nonlosers (FP updates) \& analysis};
+  \draw[undo, -] (10,-5.25) -- (2,-5.25);
+  \node[pass] at (6,-5.25) {Undo losers (nonFP updates)};
+  \draw[undo, densely dashed] (2,-5.25) -- (0.9,-5.25);
+  % ARIES
+  \draw[analysis] (5,-6.1) -- node[aries pass] {Analysis} (10,-6.1);
+  \draw[redo, -, densely dashed] (0.9,-6.6) -- (2,-6.6);
+  \draw[redo] (2,-6.6) -- (10,-6.6);  \node[aries pass] at (7.5,-6.6) {Redo \textbf{all}};
+  \draw[undo, -] (10,-7.1) -- (2,-7.1); \node[aries pass] at (7.5,-7.1) {Undo losers};
+  \draw[undo, densely dashed] (2,-7.1) -- (0.4,-7.1);
+\end{tikzpicture}

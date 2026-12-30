@@ -1,0 +1,12 @@
+\begin{tikzpicture}[fig]
+  \node[anchor=east] at (-0.1,0) {Log};
+  \draw[log line] (0,0) -- (11,0);
+  \node[checkpoint] at (5,0) {C};
+  \node[note] at (5,0.55) {Last checkpoint record};
+  \failure{10}
+  \node[note, text=figRed] at (10,0.65) {Failure};
+  \draw[brace, figOrange] (0.4,-0.35) -- node[note, below=7pt]
+    {Uncommitted changes\\need \textcolor{figOrange}{\textbf{undo}}} (4.7,-0.35);
+  \draw[brace, figBlue] (5.3,-0.35) -- node[note, below=7pt]
+    {Committed or in-doubt changes\\need \textcolor{figBlue}{\textbf{redo}}} (9.6,-0.35);
+\end{tikzpicture}

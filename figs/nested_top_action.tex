@@ -1,0 +1,26 @@
+\begin{tikzpicture}[fig]
+  \begin{scope}[on background layer]
+    \fill[panel, fill=figBlue!9] (3.05,-0.3) rectangle (6.85,0.8);
+  \end{scope}
+  \node[anchor=east] at (-0.1,0) {Log};
+  \draw[log line] (0,0) -- (12,0);
+  \logrecord{r1}{0.8}{1}
+  \logrecord{r2}{2.2}{2}
+  \logrecord[open update]{r3}{3.5}{3}
+  \logrecord[open update]{r4}{4.5}{4}
+  \logrecord[open update]{r5}{5.5}{5}
+  \logrecord[clr]{c6}{6.5}{6$'$}
+  \logrecord{r7}{7.5}{7}
+  \failure{8.3}
+  \logrecord[clr]{c7}{9.1}{7$'$}
+  \logrecord[clr]{c2}{10.1}{2$'$}
+  \logrecord[clr]{c1}{11.1}{1$'$}
+  \draw[brace] (3.4,-0.4) -- node[note, below=6pt] {Nested top action} (5.6,-0.4);
+  \draw[pointer] (c6) to[out=-105, in=-75, looseness=1.25] (r2);
+  \node[note, anchor=west] (dummy) at (6.95,-1) {Dummy CLR};
+  \draw[callout] (dummy.west) to[out=180, in=-70] (c6);
+  \legenditem{1}{-2.1}{update}{Update}
+  \legenditem{2.7}{-2.1}{open update}{Update in nested top action}
+  \legenditem{7.3}{-2.1}{clr}{CLR}
+  \legendline{8.8}{-2.1}{pointer}{UndoNxtLSN}
+\end{tikzpicture}

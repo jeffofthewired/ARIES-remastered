@@ -1,0 +1,69 @@
+\section{Checkpoints During Restart}
+\label{sec:restart_checkpoints}
+
+In this section, we describe how the impact of failures on CPU processing and
+I/O can be reduced by, optionally, taking checkpoints during different stages of
+restart recovery processing.
+
+\paragraph{Analysis pass.}
+By taking a checkpoint at the end of the analysis pass, we can save some work if
+a failure were to occur during recovery.
+The entries of the transaction table of this checkpoint will be the same as the
+entries of the transaction table at the end of the analysis pass.
+The entries of the dirty\_pages list of this checkpoint will be the same as the
+entries that the restart dirty\_pages table contains at the end of the analysis
+pass.
+This is different from what happens during a normal checkpoint.
+For the latter, the dirty\_pages list is obtained from the buffer pool (BP)
+dirty\_pages table.
+
+\paragraph{Redo pass.}
+At the beginning of the redo pass, the buffer manager (BM) is notified so that,
+whenever it writes out a modified page to nonvolatile storage during the redo
+pass, it will change the restart dirty\_pages table entry for that page by
+making the RecLSN be equal to the LSN of that log record such that all log
+records up to that log record had been processed.
+It is enough if BM manipulates the restart dirty\_pages table in this fashion.
+BM does not have to maintain its own dirty\_pages table as it does during normal
+processing.
+Of course, it should still be keeping track of what pages are currently in the
+buffers.
+The above allow checkpoints to be taken any time during the redo pass to reduce
+the amount of the log that would need to be redone if a failure were to occur
+before the end of the redo pass.
+The entries of the dirty\_pages list of this checkpoint will be the same as the
+entries of the restart dirty\_pages table at the time of the checkpoint.
+The entries of the transaction table of this checkpoint will be the same as the
+entries of the transaction table at the end of the analysis pass.
+This checkpointing is not affected by whether or not parallelism is employed in
+the redo pass.
+
+\paragraph{Undo pass.}
+At the beginning of the undo pass, the restart dirty\_pages table becomes the BP
+dirty\_pages table.
+At this point, the table is cleaned up by removing those entries for which the
+corresponding pages are no longer in the buffers.
+From then onward, the BP manager manipulates this table as it does during normal
+processing---removing entries when pages are written to nonvolatile storage,
+adding entries when pages are about to become dirty, etc.
+During the undo pass, the entries of the transaction table are modified as
+during normal undo.
+If a checkpoint is taken any time during the undo pass, then the entries of the
+dirty\_pages list of that checkpoint are the same as the entries of the BP
+dirty\_pages table at the time of the checkpoint.
+The entries of the transaction table of this checkpoint will be the same as the
+entries of the transaction table at that time.
+
+In System R, during restart recovery, sometimes it may be required that a
+checkpoint be taken to free up some physical pages (the shadow pages) for more
+undo or redo work to be performed.
+This is another consequence of the fact that history cannot be repeated in
+System R. This complicates the restart logic since the view depicted in
+\cref{fig:system_r_view} would no longer be true after a restart checkpoint
+completes.
+The restart checkpoint logic and its effect on a restart following a system
+failure during an earlier restart were considered too complex to be describable
+in~\citep{gray1981recovery}.
+\sysname is able to easily accommodate checkpoints during restart.
+While these checkpoints are optional in our case, they may be forced to take
+place in System R.

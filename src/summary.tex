@@ -1,0 +1,164 @@
+\section{Summary}
+\label{sec:summary}
+
+In this paper, we presented the \sysname recovery method and showed why some of
+the recovery paradigms of System R are inappropriate in the WAL context.
+We dealt with a variety of features that are very important in building and
+operating an \emph{industrial-strength} transaction processing system.
+Several issues regarding operation logging, fine-granularity locking, space
+management, and flexible recovery were discussed.
+In brief, \sysname accomplishes the goals that we set out with by logging all
+updates on a per-page basis, using an LSN on every page for tracking page state,
+repeating history during restart recovery before undoing the loser transactions,
+and chaining the CLRs to the predecessors of the log records that they
+compensated.
+Use of \sysname is not restricted to the database area alone.
+It can also be used for implementing persistent object-oriented languages,
+recoverable file systems and transaction-based operating systems.
+In fact, it is being used in the QuickSilver distributed operating
+system~\citep{haskin1988recovery} and in a system designed to aid the backing up
+of workstation data on a host~\citep{ibm1990wdsf}.
+
+In this section, we summarize as to which specific features of \sysname lead to
+which specific attributes that give us flexibility and efficiency.
+Repeating history exactly, which in turn implies using LSNs and writing CLRs
+during undos, permits the following, irrespective of whether CLRs are chained
+using the UndoNxtLSN field or not:
+
+\begin{enumerate}[label=(\arabic*)]
+  \item Record level locking to be supported and records to be moved around within a
+  page to avoid storage fragmentation without the moved records having to be
+  locked and without the movements having to be logged.
+
+  \item Use only one state variable, a log sequence number, per page.
+
+  \item Reuse of storage released by one transaction for the same transaction's later
+  actions or for other transactions' actions once the former commits, thereby
+  leading to the preservation of clustering of records and the efficient usage
+  of storage.
+
+  \item The inverse of an action originally performed during forward processing of a
+  transaction to be different from the action(s) performed during the undo of
+  that original action (e.g., class changes in the space map pages).
+  That is, logical undo with recovery independence is made possible.
+
+  \item Multiple transactions may undo on the same page concurrently with transactions
+  going forward.
+
+  \item Recovery of each page independently of other pages or of log records relating
+  to transaction state, especially during media recovery.
+
+  \item If necessary, the continuation of transactions which were in progress at the
+  time of system failure.
+
+  \item Selective or deferred restart, and undo of losers concurrently with new
+  transaction processing to improve data availability.
+
+  \item Partial rollback of transactions.
+
+  \item Operation logging and logical logging of changes within a page.
+  For example, decrement and increment operations may be logged, rather than the
+  before- and after-images of modified data.
+
+\end{enumerate}
+
+Chaining, using the UndoNxtLSN field, CLRs to log records written during forward
+processing permits the following, provided the protocol of repeating history is
+also followed:
+
+\begin{enumerate}[label=(\arabic*)]
+  \item The avoidance of undoing CLRs' actions, thus avoiding writing CLRs for CLRs.
+  This also makes it unnecessary to store undo information in CLRs.
+
+  \item The avoidance of the undo of the same log record written during forward
+  processing more than once.
+
+  \item As a transaction is being rolled back, the ability to release the lock on an
+  object when all the updates to that object had been undone.
+  This may be important while rolling back a long transaction or while resolving
+  a deadlock by partially rolling back the victim.
+
+  \item Handling partial rollbacks without any special actions like patching the log,
+  as in System R.
+
+  \item Making permanent, if necessary via nested top actions, some of the changes
+  made by a transaction, irrespective of whether the transaction itself
+  subsequently rolls back or commits.
+
+\end{enumerate}
+
+Performing the analysis pass before repeating history permits the following:
+
+\begin{enumerate}[label=(\arabic*)]
+  \item Checkpoints to be taken any time during the redo and undo passes of recovery.
+
+  \item Files to be returned to the operating system dynamically, thereby allowing
+  dynamic binding between database objects and files.
+
+  \item Recovery of file-related information concurrently with the recovery of user
+  data, without requiring special treatment for the former.
+
+  \item Identifying pages possibly requiring redo, so that asynchronous parallel I/Os
+  could be initiated for them even before the redo pass starts.
+
+  \item Exploiting opportunities to avoid redos on some pages by eliminating those
+  pages from the dirty\_pages table on noticing, e.g., that some empty pages
+  have been freed.
+
+  \item Exploiting opportunities to avoid reading some pages during redo, e.g., by
+  writing end\_write records after dirt y pages have been written to nonvolatile
+  storage and by eliminating those pages from the dirty\_pages table when the
+  end\_write records are encountered.
+
+  \item Identifying the transactions in the in-doubt and in-progress states so that
+  locks could be reacquired for them during the redo pass to support selective
+  or deferred restart, the continuation of loser transactions after restart, and
+  undo of loser transactions in parallel with new transaction processing.
+
+\end{enumerate}
+
+\subsection{Implementations and Extensions}
+\label{sec:implementations}
+
+\sysname forms the basis of the recovery algorithms used in the IBM Research
+prototype systems Starburst~\citep{schwarz1986extensibility} and
+QuickSilver~\citep{haskin1988recovery}, in the University of Wisconsin's EXODUS
+and Gamma database machine~\citep{dewitt1990gamma}, and in the IBM program
+products OS/2 Extended Edition Database Manager~\citep{chang1988os2} and
+Workstation Data Save Facility/VM~\citep{ibm1990wdsf}.
+One feature of \sysname, namely \emph{repeating history}, has been implemented
+in DB2 Version 2 Release 1 to use the concept of nested top action for
+supporting segmented tablespaces.
+A simulation study of the performance of \sysname is reported
+in~\citep{vural1990simulation}.
+The following conclusions from that study are worth noting: ``Simulation results
+indicate the success of the \sysname recovery method in providing fast recovery
+from failures, caused by long intercheckpoint intervals, efficient use of page
+LSNs, log LSNs, and RecLSNs avoids redoing updates unnecessarily, and the actual
+recovery load is reduced skillfully.
+Besides, the overhead incurred by the concurrency control and recovery
+algorithms on transactions is very low, as indicated by the negligibly small
+difference between the mean transaction response time and the average duration
+of a transaction if it ran alone in a never failing system.
+This observation also emerges as evidence that the recovery method goes well
+with concurrency control through fine-granularity locking, an important
+virtue.''
+
+We have extended \sysname to make it work in the context of the nested
+transaction model (see~\citep{mohan1988recovery, rothermel1989ariesnt}).
+Based on \sysname, we have developed new methods, called \sysname \emph{/KVL},
+\sysname/IM and \sysname/LHS, to efficiently provide high concurrency and
+recovery for B$^+$-tree indexes~\citep{mohan1990arieskvl, mohan1989ariesim} and
+for hash-based storage structures~\citep{mohan1990arieslhs}.
+We have also extended \sysname to restrict the amount of repeating of history
+that takes place for the loser transactions~\citep{mohan1991ariesrrh}.
+We have designed concurrency control and recovery algorithms, based on \sysname,
+for the N-way data sharing (i.e., shared disks)
+environment~\citep{mohan1991recovery, mohan1992efficient, mohan1990case,
+mohan1991solutions}.
+\emph{Commit\_LSN}, a method which takes advantage of the page\_LSN that exists
+in every page to reduce the locking, latching and predicate reevaluation
+overheads, and also to improve concurrency, has been presented
+in~\citep{mohan1990single, mohan1990commitlsn, mohan1991cost}.
+Although messages are an important part of transaction processing, we did not
+discuss message logging and recovery in this paper.

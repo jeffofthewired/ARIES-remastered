@@ -1,0 +1,23 @@
+\begin{tikzpicture}[fig]
+  \node[anchor=east] at (-0.1,0) {Log};
+  \draw[log line] (0,0) -- (12,0);
+  \logrecord{r1}{0.8}{1}
+  \logrecord{r2}{2}{2}
+  \logrecord{r3}{3.2}{3}
+  \node[checkpoint] (cp) at (4.1,0) {C};
+  \logrecord{r4}{5}{4}
+  % labels 5 and 9 sit outside the dashed arc
+  \logrecord{r5}{6.2}{\llap{5\hspace{3pt}}}
+  \logrecord{r6}{7.2}{6}
+  \logrecord{r7}{8.2}{7}
+  \logrecord{r8}{9.2}{8}
+  \logrecord{r9}{10.2}{\rlap{\hspace{3pt}9}}
+  \failure{11.2}
+  \backpointer[prev]{r4}{r1}
+  \backpointer[prev]{cp}{r2}
+  \backpointer[prev]{r9}{r5}
+  \draw[pointer, densely dashed] (r5) to[out=62, in=118, looseness=0.95] (r9);
+  \legendcheckpoint{0.6}{-1.75}
+  \legendline{2.9}{-1.75}{prev}{Backward pointer}
+  \legendline{6.4}{-1.75}{pointer, densely dashed}{Forward pointer added by analysis}
+\end{tikzpicture}

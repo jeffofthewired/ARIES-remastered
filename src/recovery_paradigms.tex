@@ -1,0 +1,483 @@
+\section{Recovery Paradigms}
+\label{sec:paradigms}
+
+This section describes some of the problems associated with providing
+fine-granularity (e.g., record) locking and handling transaction rollbacks.
+Some additional discussion can be found in~\citep{traiger1982virtual}.
+Our aim is to show how certain features of the existing recovery methods caused
+us difficulties in accomplishing our goals and to motivate the need for certain
+features which we had to include in \sysname.
+In particular, we show why some of the recovery paradigms of System R, which
+were developed in the context of the shadow page technique, are inappropriate
+when WAL is to be used and there is a need for high levels of concurrency.
+In the past, one or more of those System R paradigms have been adopted in the
+context of WAL, leading to the design of algorithms with limitations and/or
+errors~\citep{bernstein1987concurrency, crus1984data, curtis1988informix,
+lindsay1979notes, moss1983checkpoint, moss1987log, ong1984synapse,
+reuter1980fast, schwarz1984transactions}.
+The System R paradigms that are of interest are:---selective redo during restart
+recovery.---undo work preceding redo work during restart recovery.---no logging
+of updates performed during transaction rollback (i.e., no CLRs).---no logging
+of index and space management information changes.---no tracking of page state
+on page itself to relate it to logged updates (i.e., no LSNs on pages).
+
+\subsection{Selective Redo}
+\label{sec:selective_redo}
+
+The goal of this subsection is to introduce the concept of selective redo that
+has been implemented in many systems and to show the problems that it introduces
+in supporting fine-granularity locking with WAL-based recovery.
+The aim is to motivate why \sysname repeats history.
+
+When transaction systems restart after failures, they generally perform database
+recovery updates in 2 passes of the log: a redo pass and an undo pass (see
+\cref{fig:restart_methods}).
+System R first performs the undo pass and then the redo pass.
+As we will show later, the System R paradigm of \emph{undo preceding redo is
+incorrect with WAL and fine-granularity locking}.
+The WAL-based DB2, on the other hand, does just the opposite.
+During the redo pass, System R redoes only the actions of committed and prepared
+(i.e., in-doubt) transactions~\citep{gray1981recovery}.
+We call this \emph{selective redo}.
+While the selective redo paradigm of System R intuitively seems to be the
+efficient approach to take, it has many pitfalls, as we discuss below.
+
+Some WAL-based systems, such as DB2, support only page locking and perform
+selective redo~\citep{crus1984data}.
+This approach will lead to data inconsistencies in such systems, if record
+locking were to be implemented.
+Let us consider a WAL technique in which each page contains an LSN as described
+before.
+During the redo pass, the page LSN is compared to the LSN of a log record
+describing an update to the page to determine whether the log record's update
+needs to be reapplied to the page.
+If the page LSN is less than the log record's LSN, then the update is redone and
+the page's LSN is set to the log record's LSN (see
+\cref{fig:selective_redo_ok}).
+During the undo pass, if the page LSN is less than the LSN of the log record to
+be undone, then no undo action is performed on the page.
+Otherwise, undo is performed on the page.
+Whether or not undo needs to be actually performed on the page, a CLR describing
+the updates that would have been performed as part of the undo operation is
+always written, when the transaction's actions are being rolled back.
+The CLR is written, even when the page does not contain the update, just to make
+media recovery simpler and not force it to handle rolled back updates in a
+special way.
+Writing the CLR when an undo is not actually performed on the page turns out to
+be necessary also when handling a failure of the system during restart recovery.
+This will happen, if there was an update U2 for page P1 which did not have to be
+undone, but there was an earlier update U1 for P1 which had to be undone,
+resulting in U1$'$ (CLR for U1) being written and P1's LSN being changed to the
+LSN of U1$'$ ($>$ LSN of U2).
+After that, if P1 were to be written to nonvolatile storage before a system
+failure interrupts the completion of this restart, then, during the next
+restart, it would appear as if P1 contains the update U2 and an attempt would be
+made to undo it.
+On the other hand, if U2$'$ had been written, then there would not be any
+problem.
+It should be emphasized that this problem arises even when only page locking is
+used, as is the case with DB2~\citep{crus1984data}.
+
+\begin{figure}[ht]
+  \centering
+  % Original: Fig. 15, p. 137 (aries.pdf page 44).
+  % Log: LSN 10 (T1), 20 (T2), 30 (T1), Commit (T1), failure; page written with LSN 20.
+  \input{figs/selective_redo_ok.tex}
+  \caption{\label{fig:selective_redo_ok}Selective redo with WAL---problem-free scenario.
+    T1 is a nonloser, T2 is a loser. REDO redoes update 30. UNDO undoes update
+    20.}
+\end{figure}
+
+Given these properties of the selective redo WAL-based method under discussion,
+we would lose track of the state of a page with respect to a losing (in-progress
+or in-rollback) transaction in the situation where the page modified first by
+the losing transaction (say, update with LSN 20 by T2) was subsequently modified
+by a nonloser transaction's update (say, update with LSN 30 by T1) which had to
+be redone.
+The latter would have pushed the LSN of the page beyond the value established by
+the loser.
+So, when the time comes to undo the loser, we would not know if its update needs
+to be undone or not.
+\cref{fig:selective_redo_ok,fig:selective_redo_problem} illustrate this problem
+with selective redo and fine-granularity locking.
+In the latter scenario, not redoing the update with LSN 20 since it belongs to a
+loser transaction, but redoing the update with LSN 30 since it belongs to a
+nonloser transaction, causes the undo pass to perform the undo of the former
+update even though it is not present in the page.
+This is because the undo logic relies on the page\_LSN value to determine
+whether or not an update should be undone (undo if page\_LSN is greater than or
+equal to log record's LSN).
+By not repeating history, the page\_LSN is no longer a true indicator of the
+current state of the page.
+
+Undoing an action even when its effect is not present in a page will be harmless
+only under certain conditions; for example, with physical/byte-oriented locking
+and logging, as they are implemented in IMS~\citep{obermarck1980ims}, VAX DBMS
+and VAX Rdb/VMS~\citep{rengarajan1989high}, and other
+systems~\citep{chang1988801}, there is no automatic reuse of freed space, and
+unique keys for all records.
+With operation logging, data inconsistencies will be caused by undoing an
+original operation whose effect is not present in the page.
+
+\begin{figure}[ht]
+  \centering
+  % Original: Fig. 16, p. 138 (aries.pdf page 45).
+  % Log: LSN 10 (T1), 20 (T2), 30 (T1), Commit (T1), failure; page written with LSN 10.
+  \input{figs/selective_redo_problem.tex}
+  \caption{\label{fig:selective_redo_problem}Selective redo with WAL---problem scenario.
+    T1 is a nonloser, T2 is a loser. REDO redoes update 30. UNDO will try to
+    undo 20 even though update is NOT on page. ERROR?!}
+\end{figure}
+
+Reversing the order of the selective redo and the undo passes will not solve the
+problem either.
+This \emph{incorrect} approach is suggested in~\citep{bernstein1987concurrency}.
+If the undo pass were to precede the redo pass, then we might lose track of
+which actions need to be redone.
+In \cref{fig:selective_redo_ok}, the undo of 20 would make the page LSN become
+greater than 30, because of the writing of a CLR and the assignment of that
+CLR's LSN to the page.
+Since, during the redo pass, a log record's update is redone only if the
+page\_LSN is less than the log record's LSN, we would not redo 30 even though
+that update is not present on the page.
+Not redoing that update would violate the durability and atomicity properties of
+transactions.
+
+The use of the shadow page technique by System R makes it unnecessary to have
+the concept of page\_LSN in that system to determine what needs to be undone and
+what needs to be redone.
+With the shadow page technique, during a checkpoint, an action consistent
+version of the database, called the \emph{shadow version}, is saved on
+nonvolatile storage.
+Updates between two checkpoints create a new version of the updated page, thus
+constituting the \emph{current version} of the database (see \cref{fig:shadow}).
+During restart, recovery is performed from the \emph{shadow} version, and
+shadowing is done even during restart recovery.
+As a result, there is no ambiguity about which updates are in the database and
+which are not.
+All updates logged after the last checkpoint are not in the database, and all
+updates logged before the checkpoint are in the database.\footnote{This simple view, as it is depicted in \cref{fig:system_r_view}, is not completely accurate---see \cref{sec:rollback_state}.} This is one reason
+the System R recovery method functions correctly even with selective redo.
+The other reason is that index and space management changes are not logged, but
+are redone or undone logically.\footnote{\label{fn:index_changes}In fact, if index changes had been logged, then selective redo would not have worked. The problem would have come from structure modifications (like page split) which were performed after the last checkpoint by \emph{loser} transactions which were taken advantage of later by transactions which ultimately committed. Even if logical undo were performed (if necessary), if redo was page oriented, selective redo would have caused problems. To make it work, the structure modifications could have been performed using separate transactions. Of course, this would have been very expensive. For an alternate, efficient solution, see~\citep{mohan1989ariesim}.}
+
+As was described before, \sysname does not perform selective redo, but
+\emph{repeats history}.
+Apart from allowing us to support fine-granularity locking, repeating history
+has another beneficial side effect.
+It gives us the ability to commit some actions of a transaction irrespective of
+whether the transaction ultimately commits or not, as was described in
+\cref{sec:nested}.
+
+\subsection{Rollback State}
+\label{sec:rollback_state}
+
+The goal of this subsection is to discuss the difficulties introduced by
+rollbacks in tracking their progress and how writing CLRs that describe updates
+performed during rollbacks solves some of the problems.
+While the concept of writing CLRs has been implemented in many systems and has
+been around for a long time, there has not really been, in the literature, a
+significant discussion of CLRs, problems relating to them and the advantages of
+writing them.
+Their utility and the fundamental role that they play in recovery have not been
+well recognized by the research community.
+In fact, whether undone actions could be undone and what additional problems
+these would present were left as open questions in~\citep{moss1986abstraction}.
+In this section and elsewhere in this paper, in the appropriate contexts, we try
+to note all the known advantages of writing CLRs.
+We summarize these advantages in \cref{sec:summary}.
+
+A transaction may totally or partially roll back its actions for any number of
+reasons.
+For example, a unique key violation will cause only the rollback of the update
+statement causing the violation and not of the entire transaction.
+\cref{fig:partial_rollback} illustrates a partial roll back.
+Supporting partial rollback~\citep{baker1985method, gray1981recovery}, at least
+internally, if not also at the application level, is a very important
+requirement for present-day transaction systems.
+Since a transaction may be rolling back when a failure occurs and since some of
+the effects of the updates performed during the rollback might have been written
+to nonvolatile storage, we need a way to keep track of the state of progress of
+transaction rollback.
+It is relatively easy to do this in System R. The only time we care about the
+transaction state in System R is at the time a checkpoint is taken.
+So, the checkpoint record in System R keeps track of the next record to be
+undone for each of the active transactions, some of which may already be rolling
+back.
+The rollback state of a transaction at the time of a system failure is
+unimportant since the database changes performed after the last checkpoint are
+not \emph{visible} in the database during restart.
+That is, restart recovery starts from the state of the database as of the last
+checkpoint before the system failure---this is the shadow version of the
+database at the time of system failure.
+Despite this, since CLRs are never written, System R needs to do some special
+processing to handle those committed or in-doubt transactions which initiated
+and completed partial rollbacks after the last checkpoint.
+The special handling is to avoid the need for multiple passes over the log
+during the redo pass.
+The designers wanted to avoid redoing some actions only to have to undo them a
+little later with a backward scan, when the information about a partial rollback
+having occurred is encountered.
+
+\cref{fig:system_r_rollback} depicts an example of a restart recovery scenario
+for System R. All log records are written by the same transaction, say T1.
+In the checkpoint record, the information for T1 points to log record 2 since by
+the time the checkpoint was taken log record 3 had already been undone because
+of a partial rollback.
+System R not only does not write CLRs, but it also does not write a separate log
+record to say that a partial rollback took place.
+Such information must be inferred from the breakage in the chaining of the log
+records of a transaction.
+Ordinarily, a log record written by a transaction points to the record that was
+most recently written by that transaction via the PrevLSN pointer.
+But the first forward processing log record written after the completion of a
+partial rollback does not follow this protocol.
+When we examine, as part of the analysis pass, log record 4 and notice that its
+Prev\_LSN pointer is pointing to 1, instead of the immediately preceding log
+record 3, we conclude that the partial rollback that started with the undo of 3
+ended with the undo of 2.
+Since, during restart, the database state from which recovery needs to be
+performed is the state of the database as of the last checkpoint, log record 2
+definitely needs to be undone.
+Whether 1 needs to be undone or not will depend on whether T1 is a losing
+transaction or not.
+
+\begin{figure}[ht]
+  \centering
+  % Original: Fig. 17, p. 140 (aries.pdf page 47). Log up to the last checkpoint record:
+  % uncommitted changes need undo; after it: committed or in-doubt changes need redo.
+  \input{figs/system_r_view.tex}
+  \caption{\label{fig:system_r_view}Simple view of recovery processing in System R.}
+\end{figure}
+
+\begin{figure}[ht]
+  \centering
+  % Original: Fig. 18, p. 140 (aries.pdf page 47). Log: 1 2 3 checkpoint 4 5 6 7 8 9, failure.
+  % Backward pointers 4 to 1, checkpoint to 2, 9 to 5; dashed forward pointer 5 to 9.
+  \input{figs/system_r_rollback.tex}
+  \caption{\label{fig:system_r_rollback}Partial rollback handling in System R.}
+\end{figure}
+
+During the analysis pass it is determined that log record 9 points to log record
+5 and hence it is concluded that a partial rollback had caused the undo of log
+records 6, 7, and 8.
+To ensure that the rolled back records are not redone during the redo pass, the
+log is patched by putting a forward pointer during the analysis pass in log
+record 5 to make it point to log record 9.
+
+If log record 9 is a commit record then, during the undo pass, log record 2 will
+be undone and during the redo pass log records 4 and 5 will be redone.
+Here, the same transaction is involved both in the undo pass and in the redo
+pass.
+To see why the undo pass has to precede the redo pass in System R,\footnote{In the other systems, because of the fact that CLRs are written and that, sometimes, page LSNs are compared with log record's LSNs to determine whether redo needs to be performed or not, the redo pass \emph{precedes} the undo pass---see \cref{sec:selective_redo} and \cref{fig:restart_methods}.} consider
+the following scenario: Since a transaction that deleted a record is allowed to
+reuse that record's ID for a record inserted later by the same transaction, in
+the above case, a record might have been deleted because of the partial
+rollback, which had to be dealt with in the undo pass, and that record's ID
+might have been reused in the portion of the transaction that is dealt with in
+the redo pass.
+To repeat history with respect to the original sequence of actions before the
+failure, the undo must be performed before the redo is performed.
+
+If 9 is neither a commit record nor a prepare record, then the transaction will
+be determined to be a loser and during the undo pass log records 2 and 1 will be
+undone.
+In the redo pass, none of the records will be redone.
+
+Since CLRs are not written in System R and hence the exact way in which one
+transaction's undo operations were interspersed with other transactions' forward
+processing or undo actions is not known, the processing, for a given page as
+well as across different pages during restart may be quite different from what
+happened during normal processing (i.e., \emph{repeating history} is impossible
+to guarantee).
+Not logging index changes in System R also further contributes to this (see
+footnote~\ref{fn:index_changes}).
+These could potentially cause some space management problems such as a split
+that did not occur during normal processing being required during the restart
+redo or undo processing (see also \cref{sec:checkpoints}).
+Not writing CLRs also prevents logging of redo information from being done
+physically (i.e., the operation performed on an object has to be logged---not
+the after-image created by the operation).
+Let us consider an example: A piece of data has value 0 after the last
+checkpoint.
+Then, transaction T1 adds 1, T2 adds 2, T1 rolls back, and T2 commits.
+If T1 and T2 had logged the after-image for redo and the operation for undo,
+then there will be a data integrity problem because after recovery the data will
+have the value 3 instead of 2.
+In this case, in System R, undo for T1 is being accomplished by not redoing its
+update.
+Of course, System R did not support the fancy lock mode which would be needed to
+support 2 concurrent updates by different transactions to the same object.
+Allowing the logging of redo information physically will let redo recovery be
+performed very efficiently using \emph{dumb} logic.
+This does not necessarily mean byte-oriented logging; that will depend on
+whether or not flexible storage management is used (see \cref{sec:space}).
+Allowing the logging of undo information logically will permit high concurrency
+to be supported (see~\citep{mohan1990arieslhs, mohan1989ariesim} for examples).
+\sysname supports these.
+
+WAL-based systems handle this problem by logging actions performed during
+rollbacks using CLRs.
+So, as far as recovery is concerned, the state of the data is always
+``marching'' forward, even if some original actions are being rolled back.
+Contrast this with the approach, suggested in~\citep{lindsay1979notes}, in which
+the state of the data, as denoted by the LSN, is ``pushed'' back during
+rollbacks.
+That method works only with page level (or coarser granularity) locking.
+The immediate consequence of writing CLRs is that, if a transaction were to be
+rolled back, then some of its original actions are undone more than once and,
+worse still, the compensating actions are also undone, possibly more than once.
+This is illustrated in \cref{fig:compensating}, in which a transaction had
+started rolling back even before the failure of the system.
+Then, during recovery, the previously written CLRs are undone and already undone
+non-CLRs are undone again.
+\sysname avoids such a situation, while still retaining the idea of writing
+CLRs.
+Not undoing CLRs has benefits relating to deadlock management and early release
+of locks on undone objects also (see item 22, \cref{sec:attributes}, and
+\cref{sec:deferred_restart}).
+Additional benefits of CLRs are discussed in the next section and
+in~\citep{mohan1991ariesrrh}.
+Some were already discussed in the \cref{sec:media}.
+
+Unfortunately, recovery methods like the one suggested
+in~\citep{stonebraker1987design} do not support partial rollbacks.
+We feel that this is an important drawback of such methods.
+
+\subsection{Space Management}
+\label{sec:space}
+
+The goal of this subsection is to point out the problems involved in space
+management when finer than page level granularity of locking and varying length
+records are to be supported efficiently.
+
+A problem to be dealt with in doing record locking with flexible storage
+management is to make sure that the space released by a transaction during
+record deletion or update on a data page is not consumed by another transaction
+until the space-releasing transaction is committed.
+This problem is discussed briefly in~\citep{obermarck1980ims}.
+We do not deal with solutions to this space reservation problem here.
+The interested reader is referred to~\citep{lindsay1986method}.
+For index updates, in the interest of increasing concurrency, we do not want to
+prevent the space released by one transaction from being consumed by another
+before the commit of the first transaction.
+The way undo is dealt with under such circumstances using a logical undo
+approach is described in~\citep{mohan1989ariesim}.
+
+Since flexible storage management was a goal, it was not desirable to do
+physical (i.e., byte-oriented) locking and logging of data within a page, as
+some systems do (see~\citep{chang1988801, obermarck1980ims,
+rengarajan1989high}).
+That is, we did not want to use the address of the first byte of a record as the
+lock name for the record.
+We did not want to identify the specific bytes that were changed on the page.
+The logging and locking have to be logical within a page.
+The record's lock name looks something like (page \#, slot \# ) where the slot
+\# identifies a location on the page which then points to the actual location of
+the record.
+The log record describes how the contents of the data record got changed.
+The consequence is that garbage collection that collects unused space on a page
+does not have to lock or log the records that are moved around within the page.
+This gives us the flexibility of being able to move records around within a page
+to store and modify variable length records efficiently.
+In systems like IMS, utilities have to be run quite frequently to deal with
+storage fragmentation.
+These reduce the availability of data to users.
+
+\cref{fig:wrong_redo_point} shows a scenario in which not keeping track of the
+actual page state (by, e.g., storing the LSN in the nonvolatile storage version
+of the page) and attempting to perform redo from an earlier point in the log
+leads to problems when flexible storage management is used.
+Assuming that all updates in \cref{fig:wrong_redo_point} involve the same page
+and the same transaction, an insert requiring 200 bytes is attempted on a page
+which has only 100 bytes of free space left in it.
+This shows the need for exact tracking of page state using an LSN to avoid
+attempting to redo operations which are already applied to the page.
+
+\begin{figure}[ht]
+  \centering
+  % Original: Fig. 19, p. 143 (aries.pdf page 50). Log: delete R1 (free 200 bytes; page full
+  % as of here), insert R2 (consume 200; redo attempted from here fails due to lack
+  % of space), delete R2 (free 200), insert R3 (consume 100; page state on disk as of
+  % here), commit, failure.
+  \input{figs/wrong_redo_point.tex}
+  \caption{\label{fig:wrong_redo_point}Wrong redo point-causing problem with space for insert.}
+\end{figure}
+
+Typically, each file containing records of one or more relations has a few pages
+called free space inventory pages (FSIPs).
+They are called space map pages (SMPs) in DB2.
+Each FSIP describes the space information relating to many data or index pages.
+During a record insert operation, possibly based on information obtained from a
+clustering index about the location of other records with the same key (or
+closely related keys) as that of the new record, one or more FSIPs are consulted
+to identify a data page with enough free space in it for inserting the new
+record.
+The FSIP keeps only approximate information (e.g., information such as that at
+least 25\% of the page is full, at least 50\% is full, etc.) to make sure that
+not every space-releasing or -consuming operation to a data page requires an
+update to the space information in the corresponding FSIP. To avoid special
+handling of the recovery of the FSIPs during redo and undo, and also to provide
+recovery independence, updates to the FSIPs must also be logged.
+
+Transaction T1 might cause the space on the page to change from 23\% full to
+27\% full, thereby requiring an update to the FSIP to change it from 0\% full to
+25\% full.
+Later, T2 might cause the space to go to 35\% full, which does not require an
+update to the FSIP. Now, if T1 were to roll back, then the space would change to
+31\% full and this should not cause an update to the FSIP. If T1 had written its
+FSIP change log record as a redo/undo record, then T1's rollback would cause the
+FSIP entry to say 0\% full, which would be wrong, given the \emph{current} state
+of the data page.
+This scenario points to the need for logging the changes to the FSIP as
+\emph{redo-only} changes and for the need to do logical undos with respect to
+the free space inventory updates.
+That is, while undoing a data page update, the system has to determine whether
+that operation causes the free space information to change and if it does cause
+a change, then update the FSIP and write a CLR which describes the change to the
+FSIP. We can easily construct an example in which a transaction does not perform
+an update to the FSIP during forward processing, but needs to perform an update
+to the FSIP during rollback.
+We can also construct an example in which the update performed during forward
+processing is not the exact inverse of the update during the rollback.
+
+\subsection{Multiple LSNs}
+\label{sec:multiple_lsns}
+
+Noticing the problems caused by having one LSN per page when trying to support
+record locking, it may be tempting to suggest that we track each object's state
+precisely by assigning a separate LSN to each object.
+Next we explain why it is not a good idea.
+
+DB2 already supports a granularity of locking that is less than a page.
+This happens in the case of indexes where the user has the option of requiring
+DB2 to physically divide up each \emph{leaf} page of the index into 2 to 16
+minipages and do locking at the granularity of a minipage~\citep{cheng1984ibm,
+crus1983index}.
+The way DB2 does recovery properly on such pages, despite not redoing actions of
+loser transactions during the redo pass, is as follows.
+DB2 tracks each minipage's state separately by associating an LSN with each
+minipage, besides having an LSN for the leaf page as a whole.
+Whenever a minipage is updated, the corresponding log record's LSN is stored in
+the minipage LSN field.
+The page LSN is set equal to the \emph{maximum} of the minipage LSNs.
+During undo, it is the minipage LSN and not the page LSN that is compared to the
+log record's LSN to determine if that log record's update needs to be actually
+undone on the minipage.
+This technique, besides incurring too much space overhead for storing the LSNs,
+tends to fragment (and therefore waste) space available for storing keys.
+Further, it does not carry over conveniently to the case of record and key
+locking, especially when varying length objects have to be supported
+efficiently.
+Maintaining LSNs for deleted objects is cumbersome at best.
+We desired to have a \emph{single} state variable (LSN) for each page, even when
+minipage locking is being done, to make recovery, especially media recovery,
+very efficient.
+The simple technique of repeating history during restart recovery before
+performing the rollback of loser transactions turns out to be sufficient, as we
+have seen in \sysname.
+Since DB2 physically divides up a page into a fixed number of minipages, no
+special technique is needed to handle the space reservation problem.
+Methods like the one proposed in~\citep{moss1987fine} for fine-granularity
+locking do not support varying length objects (\emph{atoms} in the terminology
+of that paper).

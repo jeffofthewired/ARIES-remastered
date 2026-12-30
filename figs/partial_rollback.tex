@@ -1,0 +1,25 @@
+\begin{tikzpicture}[fig,
+    state/.style={circle, draw=figInk, fill=white, line width=0.8pt, minimum size=11pt, inner sep=0pt}]
+  % database states, linked by actions
+  \begin{scope}[yshift=2cm]
+    \foreach \n/\x in {0/0.8, 1/2.4, 2/4, 3/5.6, 4/8.4, 5/10}
+      \node[state] (s\n) at (\x,0) {};
+    \foreach \a/\b/\t in {0/1/1, 1/2/2, 2/3/3, 4/5/5}
+      \draw[prev] (s\a) to[bend left=35] node[above] {\t} (s\b);
+    \draw[prev] (s1) to[out=70, in=125, looseness=0.75] node[above] {4} (s4);
+    \draw[pointer, densely dashed] (s3) to[bend left=35] node[below] {3$'$} (s2);
+    \draw[pointer, densely dashed] (s2) to[bend left=35] node[below] {2$'$} (s1);
+  \end{scope}
+  % the log
+  \node[anchor=east] at (0,0) {Log};
+  \draw[log line] (0.1,0) -- (11.2,0);
+  \logrecord{r1}{1.6}{1}
+  \logrecord{r2}{3.2}{2}
+  \logrecord{r3}{4.8}{3}
+  \logrecord[clr]{c3}{5.8}{3$'$}
+  \logrecord[clr]{c2}{6.8}{2$'$}
+  \logrecord{r4}{7.8}{4}
+  \logrecord{r5}{9.2}{5}
+  \legenditem{3.8}{-0.65}{update}{Update}
+  \legenditem{6}{-0.65}{clr}{CLR}
+\end{tikzpicture}

@@ -1,0 +1,36 @@
+\begin{tikzpicture}[fig]
+  \node[anchor=east] at (-0.1,0) {Log};
+  \draw[log line] (0,0) -- (13.2,0);
+  \logrecord{r1}{0.7}{1}
+  \logrecord{r2}{1.7}{2}
+  \logrecord{r3}{2.9}{3}
+  \logrecord{r4}{3.9}{4}
+  \logrecord[clr]{c4}{4.9}{4$'$}
+  \logrecord[clr]{c3}{5.9}{3$'$}
+  \logrecord{r5}{6.9}{5}
+  \logrecord{r6}{7.9}{6}
+  \failure{8.7}
+  \logrecord[clr]{c6}{9.5}{6$'$}
+  \logrecord[clr]{c5}{10.5}{5$'$}
+  \logrecord[clr]{c2}{11.5}{2$'$}
+  \logrecord[clr]{c1}{12.4}{1$'$}
+  \writepage{2.3}{}
+  \backpointer{c4}{r3}
+  \backpointer{c3}{r2}
+  \backpointer{c6}{r5}
+  \backpointer{c5}{c3}
+  \draw[pointer] (c2) to[out=-125, in=-55, looseness=0.62] (r1);
+  % restart passes
+  \begin{scope}[yshift=-2.45cm]
+    \node[anchor=west, text=figBlue, font=\small\bfseries] at (0.4,0) {Redo};
+    \foreach \t [count=\i] in {3, 4, 4$'$, 3$'$, 5, 6}
+      \node at (1.4+0.6*\i,0) {\strut \t};
+    \node[anchor=west, text=figOrange, font=\small\bfseries] at (0.4,-0.5) {Undo};
+    \foreach \t [count=\i] in {6, 5, 2, 1}
+      \node at (1.4+0.6*\i,-0.5) {\strut \t};
+    \legenditem{7.6}{0}{update}{Update}
+    \legenditem{9.6}{0}{clr}{CLR}
+    \legendline{7.5}{-0.5}{pointer}{UndoNxtLSN}
+    \legendfailure{10.8}{-0.5}
+  \end{scope}
+\end{tikzpicture}

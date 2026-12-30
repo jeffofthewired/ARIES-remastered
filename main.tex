@@ -1,0 +1,164 @@
+\documentclass{article}
+
+% Formatting (packages, page geometry, theorem/algorithm/citation style) follows
+% the arXiv source of the FlashAttention-2 paper (arXiv:2307.08691).
+
+\usepackage[utf8]{inputenc} % allow utf-8 input
+\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
+\usepackage{hyperref}       % hyperlinks
+\usepackage{url}            % simple URL typesetting
+\usepackage{booktabs}       % professional-quality tables
+\usepackage{amsfonts}       % blackboard math symbols
+\usepackage{nicefrac}       % compact symbols for 1/2, etc.
+\usepackage{microtype}      % microtypography
+\usepackage{xcolor}         % colors
+\usepackage{amsmath,amsthm,amssymb}
+
+\usepackage{algorithm}
+\usepackage{algorithmic}
+
+\usepackage{subcaption}
+\usepackage{multirow}
+
+\usepackage{xspace}
+\usepackage{wrapfig}
+
+\usepackage[capitalise]{cleveref}  % must be loaded after hyperref
+\usepackage{comment}
+\usepackage[inline]{enumitem}
+
+\usepackage{graphicx}
+\usepackage{grffile}
+\usepackage{color}
+
+\usepackage{newtxmath}
+
+\usepackage[numbers,sort]{natbib}
+
+\newcommand{\sysname}{\textsc{Aries}\xspace}
+
+% Diagrams: shared styles and macros; each figure is its own file in figs/.
+\usepackage{tikz}
+\input{figs/style.tex}
+
+% Number figures as in the original, which counts the lock mode table (Fig. 2) and
+% the pseudocode (Figs. 8-12) as figures: all three floats share one counter.
+\makeatletter
+\let\c@table\c@figure
+\let\c@algorithm\c@figure
+\makeatother
+\renewcommand{\tablename}{Figure}
+\floatname{algorithm}{Figure}
+\crefalias{table}{figure}
+\crefalias{algorithm}{figure}
+
+% SELECT / WHEN / OTHERWISE blocks and right-aligned comments for algorithmic.
+\makeatletter
+\newcommand{\SELECT}[1]{\ALC@it\textbf{select} #1\begin{ALC@g}}
+\newcommand{\ENDSELECT}{\end{ALC@g}\ALC@it\textbf{end select}}
+\newcommand{\WHEN}[1]{\ALC@it\textbf{when} #1 \textbf{do}\begin{ALC@g}}
+\newcommand{\OTHERWISE}{\ALC@it\textbf{otherwise do}\begin{ALC@g}}
+\newcommand{\ENDWHEN}{\end{ALC@g}}
+\makeatother
+\renewcommand{\algorithmiccomment}[1]{\hfill{\footnotesize$\triangleright$ #1}}
+
+\setlength{\textwidth}{6.5in}
+\setlength{\textheight}{9in}
+\setlength{\oddsidemargin}{0in}
+\setlength{\evensidemargin}{0in}
+\setlength{\topmargin}{-0.5in}
+\newlength{\defbaselineskip}
+\setlength{\defbaselineskip}{\baselineskip}
+\setlength{\marginparwidth}{0.8in}
+
+\title{\sysname: A Transaction Recovery Method Supporting\\
+  Fine-Granularity Locking and Partial Rollbacks\\
+  Using Write-Ahead Logging}
+
+\usepackage{authblk}
+\author[1]{C. Mohan}
+\author[2]{Don Haderle}
+\author[1]{Bruce Lindsay}
+\author[1]{Hamid Pirahesh}
+\author[1]{Peter Schwarz}
+\affil[1]{IBM Almaden Research Center, San Jose, CA 95120}
+\affil[2]{IBM Santa Teresa Laboratory, San Jose, CA 95150}
+\date{March 1992}
+
+\begin{document}
+
+
+\maketitle
+
+% Notice carried over from the first page of the original, as it requires.
+\begingroup
+\renewcommand{\thefootnote}{}
+\footnotetext{This is an unofficial re-typeset copy of the paper published in
+  \emph{ACM Transactions on Database Systems}, Vol.~17, No.~1, March 1992,
+  Pages 94--162. Original notice: Permission to copy without fee all or part of
+  this material is granted provided that the copies are not made or distributed
+  for direct commercial advantage, the ACM copyright notice and the title of the
+  publication and its date appear, and notice is given that copying is by
+  permission of the Association for Computing Machinery. To copy otherwise, or
+  to republish, requires a fee and/or specific permission.
+  \textcopyright\ 1992 0362-5915/92/0300-0094 \$1.50}
+\endgroup
+
+
+\begin{abstract}
+\input{src/abstract.tex}
+\end{abstract}
+
+\input{src/keywords.tex}
+
+\input{src/intro.tex}
+
+\input{src/goals.tex}
+
+\input{src/overview.tex}
+
+\input{src/data_structures.tex}
+
+\input{src/normal_processing.tex}
+
+\input{src/restart_processing.tex}
+
+\input{src/restart_checkpoints.tex}
+
+\input{src/media_recovery.tex}
+
+\input{src/nested_top_actions.tex}
+
+\input{src/recovery_paradigms.tex}
+
+\input{src/other_methods.tex}
+
+\input{src/attributes.tex}
+
+\input{src/summary.tex}
+
+\subsubsection*{Acknowledgments}
+
+We have benefited immensely from the work that was performed in the System R
+project and in the DB2 and IMS product groups.
+We have learned valuable lessons by looking at the experiences with those
+systems.
+Access to the source code and internal documents of those systems was very
+helpful.
+The Starburst project gave us the opportunity to begin from scratch and design
+some of the fundamental algorithms of a transaction system, taking into account
+experiences with the prior systems.
+We would like to acknowledge the contributions of the designers of the other
+systems.
+We would also like to thank our colleagues in the research and product groups
+that have adopted our research results.
+Our thanks also go to Klaus Kuespert, Brian Oki, Erhard Rahm, Andreas Reuter,
+Pat Selinger, Dennis Shasha, and Irv Traiger for their detailed comments on the
+paper.
+
+% Listed in the original's references but not cited in its text.
+\nocite{levine1990method,reuter1984performance}
+\bibliography{ref}
+\bibliographystyle{plainnat}
+
+\end{document}

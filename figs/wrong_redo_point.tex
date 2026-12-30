@@ -1,0 +1,22 @@
+\begin{tikzpicture}[fig]
+  \node[anchor=east] at (-0.1,0) {Log};
+  \draw[log line] (0,0) -- (12.9,0);
+  \foreach \n/\x/\t in {
+      a/1.5/{\textbf{Delete R1}\\Free 200 bytes},
+      b/4/{\textbf{Insert R2}\\Consume 200 bytes},
+      c/6.5/{\textbf{Delete R2}\\Free 200 bytes},
+      d/9/{\textbf{Insert R3}\\Consume 100 bytes},
+      e/10.8/{\textbf{Commit}}} {
+    \node[update] (\n) at (\x,0) {};
+    \node[note, anchor=north] at (\x,-0.2) {\t};
+  }
+  \failure{12.1}
+  % "as of here" marks sit just before the first delete and just after the last insert
+  \node[note, anchor=south] (full) at (1.1,0.75) {Page full\\as of here};
+  \draw[callout] (full.south) -- (1.1,0.1);
+  \node[note, anchor=south, text=figRed] (redo) at (4,0.75)
+    {Redo attempted from here;\\fails due to lack of space};
+  \draw[callout, figRed] (redo.south) -- (b);
+  \node[note, anchor=south, text=figBlue] (disk) at (9.4,0.75) {Page state on disk\\as of here};
+  \draw[callout, figBlue] (disk.south) -- (9.4,0.1);
+\end{tikzpicture}

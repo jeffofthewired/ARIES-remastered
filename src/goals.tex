@@ -1,0 +1,214 @@
+\section{Goals}
+\label{sec:goals}
+
+This section lists the goals of our work and outlines the difficulties involved
+in designing a recovery method that supports the features that we aimed for.
+The goals relate to the metrics for comparison of recovery methods that we
+discussed earlier, in \cref{sec:logging}.
+
+\paragraph{Simplicity.}
+Concurrency and recovery are complex subjects to think about and program for,
+compared with other aspects of data management.
+The algorithms are bound to be error-prone, if they are complex.
+Hence, we strived for a simple, yet powerful and flexible, algorithm.
+Although this paper is long because of its comprehensive discussion of numerous
+problems that are mostly ignored in the literature, the main algorithm itself is
+quite simple.
+Hopefully, the overview presented in \cref{sec:overview} gives the reader that
+feeling.
+
+\paragraph{Operation logging.}
+The recovery method had to permit operation logging (and value logging) so that
+semantically rich lock modes could be supported.
+This would let one transaction modify the same data that was modified earlier by
+another transaction which has not yet committed, when the two transactions'
+actions are semantically compatible (e.g., increment/decrement operations;
+see~\citep{badrinath1987semantics, fekete1989commutativity, korth1983locking,
+schwarz1984transactions}).
+As should be clear, recovery methods which always perform \emph{value or state
+logging} (i.e., logging before-images and after-images of modified data), cannot
+support operation logging.
+This includes systems that do very physical---byte-oriented---logging of all
+changes to a page~\citep{chang1988801, obermarck1980ims, rengarajan1989high}.
+The difficulty in supporting operation logging is that we need to track
+precisely, using a concept like the LSN, the exact state of a page with respect
+to logged actions relating to that page.
+An undo or a redo of an update should not be performed without being sure that
+the original update is present or is not present, respectively.
+This also means that, if one or more transactions that had previously modified a
+page start rolling back, then we need to know precisely how the page has been
+affected during the rollbacks and how much of each of the rollbacks had been
+accomplished so far.
+This requires that updates performed during rollbacks also be logged via the
+so-called \emph{compensation log records (CLRs)}.
+The LSN concept lets us avoid attempting to redo an operation when the
+operation's effect is already present in the page.
+It also lets us avoid attempting to undo an operation when the operation's
+effect is not present in the page.
+Operation logging lets us perform, if found desirable, \emph{logical logging},
+which means that not everything that was changed on a page needs to be logged
+explicitly, thereby saving log space.
+For example, changes of control information, like the amount of free space on
+the page, need not be logged.
+The redo and the undo operations can be performed logically.
+For a good discussion of operation and value logging,
+see~\citep{schwarz1984transactions}.
+
+\paragraph{Flexible storage management.}
+Efficient support for the storage and manipulation of varying length data is
+important.
+In contrast to systems like IMS, the intent here is to be able to avoid the need
+for off-line reorganization of the data to garbage collect any space that might
+have been freed up because of deletions and updates that caused data shrinkage.
+It is desirable that the recovery method and the concurrency control method be
+such that the logging and locking is \emph{logical} in nature so that movements
+of the data within a page for garbage collection reasons do not cause the moved
+data to be locked or the movements to be logged.
+For an index, this also means that one transaction must be able to split a leaf
+page even if that page currently has some uncommitted data inserted by another
+transaction.
+This may lead to problems in performing page-oriented undos using the log;
+\emph{logical undos} may be necessary.
+Further, we would like to be able to let a transaction that has freed up some
+space be able to use, if necessary, that space during its later insert
+activity~\citep{lindsay1986method}.
+System R, for example, does not permit this in data pages.
+
+\paragraph{Partial rollbacks.}
+It was essential that the new recovery method support the concept of savepoints
+and rollbacks to savepoints (i.e., partial rollbacks).
+This is crucial for handling, in a user-friendly fashion (i.e., without
+requiring a total rollback of the transaction), integrity constraint violations
+(see~\citep{baker1985method, gray1981recovery}), and problems arising from using
+obsolete cached information (see~\citep{lindsay1984computation}).
+
+\paragraph{Flexible buffer management.}
+The recovery method should make the least number of restrictive assumptions
+about the buffer management policies (\emph{steal, force}, etc.) in effect.
+At the same time, the method must be able to take advantage of the
+characteristics of any specific policy that is in effect (e.g., with a force
+policy there is no need to perform any redos for committed transactions.) This
+flexibility could result in increased concurrency, decreased I/Os and efficient
+usage of buffer storage.
+Depending on the policies, the work that needs to be performed during restart
+recovery after a system failure or during media recovery may be more or less
+complex.
+Even with large main memories, it must be noted that a steal policy is still
+very desirable.
+This is because, with a no-steal policy, a page may never get written to
+nonvolatile storage if the page always contains \emph{uncommitted} updates due
+to fine-granularity locking and overlapping transactions' updates to that page.
+The situation would be further aggravated if there are long-running
+transactions.
+Under those conditions, either the system would have to frequently reduce
+concurrency by quiescing all activities on the page (i.e., by locking all the
+objects on the page) and then writing the page to nonvolatile storage, or by
+doing nothing special and then paying a huge restart redo recovery cost if the
+system were to fail.
+Also, a no-steal policy incurs additional bookkeeping overhead to track whether
+a page contains any uncommitted updates.
+We believe that, given our goal of supporting semantically rich lock modes,
+partial rollbacks and varying length objects efficiently, in the general case,
+we need to perform undo logging and in-place updating.
+Hence, methods like the transaction workspace model of AIM~\citep{lum1985design}
+are not general enough for our purposes.
+Other problems relating to no-steal are discussed in \cref{sec:other_methods}
+with reference to IMS Fast Path.
+
+\paragraph{Recovery independence.}
+It should be possible to image copy (archive dump), and perform media recovery
+or restart recovery at different granularities, rather than only at the entire
+database level.
+The recovery of one object should not force the concurrent or lock-step recovery
+of another object.
+Contrast this with what happens in the shadow page technique as implemented in
+System R, where index and space management information are recovered
+\emph{lock-step} with user and catalog table (relation) data by starting from an
+internally consistent state of the \emph{whole} database and redoing changes to
+all the related objects of the database simultaneously, as in normal processing.
+Recovery independence means that, during the restart recovery of some object,
+catalog information in the database cannot be accessed for descriptors of that
+object and its related objects, since that information itself may be undergoing
+recovery in parallel with the object being recovered and the two may be out of
+synchronization~\citep{crus1982allocation}.
+During restart recovery, it should be possible to do selective recovery and
+defer recovery of some objects to a later point in time to speed up restart and
+also to accommodate some offline devices.
+\emph{Page-oriented recovery} means that even if one page in the database is
+corrupted because of a process failure or a media problem, it should be possible
+to recover that page alone.
+To be able to do this efficiently, we need to log every page's change
+individually, even if the object being updated spans multiple pages and the
+update affects more than one page.
+This, in conjunction with the writing of CLRs for updates performed during
+rollbacks, will make media recovery very simple (see \cref{sec:media}).
+This will also permit image copying of different objects to be performed
+independently and at different frequencies.
+
+\paragraph{Logical undo.}
+This relates to the ability, during undo, to affect a page that is different
+from the one modified during forward processing, as is needed in the
+earlier-mentioned context of the split by one transaction of an index page
+containing uncommitted data of another transaction.
+Being able to perform logical undos allows higher levels of concurrency to be
+supported, especially in search structures~\citep{mohan1990arieskvl,
+mohan1990arieslhs, mohan1989ariesim}.
+If logging is not performed during rollback processing, logical undos would be
+very difficult to support, if we also desired recovery independence and
+page-oriented recovery.
+System R and SQL/DS support logical undos, but at the expense of recovery
+independence.
+
+\paragraph{Parallelism and fast recovery.}
+With multiprocessors becoming very common and greater data availability becoming
+increasingly important, the recovery method has to be able to exploit
+parallelism during the different stages of restart recovery and during media
+recovery.
+It is also important that the recovery method be such that recovery can be very
+fast, if in fact a \emph{hot-standby} approach is going to be used (a la IBM's
+IMS/VS XRF~\citep{ibm1987imsxrf} and Tandem's NonStop~\citep{borr1984robustness,
+helland1989tmf}).
+This means that redo processing and, whenever possible, undo processing should
+be page-oriented (cf. always logical redos and undos in System R and SQL/DS for
+indexes and space management).
+It should also be possible to let the backup system start processing new
+transactions, even before the undo processing for the interrupted transactions
+completes.
+This is necessary because undo processing may take a long time if there were
+long update transactions.
+
+\paragraph{Minimal overhead.}
+Our goal is to have good performance both during normal and restart recovery
+processing.
+The overhead (log data volume, storage consumption, etc.) imposed by the
+recovery method in virtual and nonvolatile storages for accomplishing the above
+goals should be minimal.
+Contrast this with the space overhead caused by the shadow page technique.
+This goal also implied that we should minimize the number of pages that are
+modified (dirtied) during restart.
+The idea is to reduce the number of pages that have to be written back to
+nonvolatile storage and also to reduce CPU overhead.
+This rules out methods which, during restart recovery, first undo some committed
+changes that had already reached the nonvolatile storage before the failure and
+then redo them (see, e.g.,~\citep{curtis1988informix, delorme1989database,
+moss1987log, ong1984synapse, schwarz1984transactions}).
+It also rules out methods in which updates that are not present in a page on
+nonvolatile storage are undone unnecessarily (see,
+e.g.,~\citep{ibm1984imsrecovery, moss1983checkpoint, schwarz1984transactions}).
+The method should not cause deadlocks involving transactions that are already
+rolling back.
+Further, the writing of CLRs should not result in an unbounded number of log
+records having to be written for a transaction because of the undoing of CLRs,
+if there were nested rollbacks or repeated system failures during rollbacks.
+It should also be possible to take checkpoints and image copies without
+quiescing significant activities in the system.
+The impact of these operations on other activities should be minimal.
+To contrast, checkpointing and image copying in System R cause major
+perturbations in the rest of the system~\citep{gray1981recovery}.
+
+As the reader will have realized by now, some of these goals are contradictory.
+Based on our knowledge of different developers' existing systems' features,
+experiences with IBM's existing transaction systems and contacts with customers,
+we made the necessary tradeoffs.
+We were keen on learning from the past successes and mistakes involving many
+prototypes and products.

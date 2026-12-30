@@ -1,0 +1,41 @@
+In this paper we present a simple and efficient method, called \sysname
+(\emph{Algorithm for Recovery and Isolation Exploiting Semantics}), which
+supports partial rollbacks of transactions, fine-granularity (e.g., record)
+locking and recovery using write-ahead logging (WAL).
+We introduce the paradigm of \emph{repeating history} to redo all missing
+updates \emph{before} performing the rollbacks of the loser transactions during
+restart after a system failure.
+\sysname uses a log sequence number in each page to correlate the state of a
+page with respect to logged updates of that page.
+All updates of a transaction are logged, including those performed during
+rollbacks.
+By appropriate chaining of the log records written during rollbacks to those
+written during forward progress, a bounded amount of logging is ensured during
+rollbacks even in the face of repeated failures during restart or of nested
+rollbacks.
+We deal with a variety of features that are very important in building and
+operating an \emph{industrial-strength} transaction processing system.
+\sysname supports fuzzy checkpoints, selective and deferred restart, fuzzy image
+copies, media recovery, and high concurrency lock modes (e.g.,
+increment/decrement) which exploit the semantics of the operations and require
+the ability to perform operation logging.
+\sysname is flexible with respect to the kinds of buffer management policies
+that can be implemented.
+It supports objects of varying length efficiently.
+By enabling parallelism during restart, page-oriented redo, and logical undo, it
+enhances concurrency and performance.
+We show why some of the System R paradigms for logging and recovery, which were
+based on the shadow page technique, need to be changed in the context of WAL.
+We compare \sysname to the WAL-based recovery methods of
+DB2\texttrademark, IMS, and Tandem\texttrademark\ systems.
+\sysname is applicable not only to database management systems but also to
+persistent object-oriented languages, recoverable file systems and
+transaction-based operating systems.
+\sysname has been implemented, to varying degrees, in IBM's OS/2\texttrademark\
+Extended Edition Database Manager, DB2, Workstation Data Save Facility/VM,
+Starburst and QuickSilver, and in the University of Wisconsin's EXODUS and Gamma
+database machine.\footnote{AS/400, DB2, IBM, and OS/2 are trademarks of the
+  International Business Machines Corp. Encompass, NonStop SQL and Tandem are
+  trademarks of Tandem Computers, Inc. DEC, VAX DBMS, VAX and Rdb/VMS are
+  trademarks of Digital Equipment Corp. Informix is a registered trademark of
+  Informix Software, Inc.}

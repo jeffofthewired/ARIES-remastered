@@ -1,0 +1,25 @@
+\begin{tikzpicture}[fig]
+  \begin{scope}[on background layer]
+    \fill[panel] (2.6,-0.4) rectangle (11.6,2.9);
+  \end{scope}
+  \node[heading, anchor=north west] at (2.75,2.8) {Memory};
+  \disk{0}{0}{1.2}{2.4}
+  \node[heading] at (0,-0.75) {Disk};
+  % physical pages on disk
+  \node[page, draw=figOrange, label={[note]left:P1$'$}] (dcur) at (0.5,1.55) {};
+  \node[page, label={[note]left:P1}] (dshadow) at (0.5,0.45) {};
+  % copies in memory
+  \node[page, minimum width=0.8cm] (mold) at (3.7,0.45) {P1};
+  \node[page, minimum width=0.8cm, draw=figOrange] (mnew) at (6.1,0.45) {P1$'$};
+  \draw[prev] (dshadow) -- node[note, pos=0.72, below] {read} (mold);
+  \draw[callout, figInk] (mold) -- node[note, below] {update} (mnew);
+  \draw[pointer] (mnew.north) to[out=110, in=0] node[note, pos=0.55, above] {write} (dcur.east);
+  % page map
+  \node[note] at (9.4,1.55) {Page map};
+  \foreach \x/\t/\c in {8.2/LP1/figInk, 9.4/P1/figBlue, 10.6/P1$'$/figOrange}
+    \node[draw=figInk, fill=white, line width=0.8pt, minimum width=1.2cm,
+      minimum height=0.6cm, inner sep=0pt, text=\c] at (\x,1) {\t};
+  \node[note, text=figMuted] at (8.2,0.45) {\strut logical};
+  \node[note, text=figMuted] at (9.4,0.45) {\strut shadow};
+  \node[note, text=figMuted] at (10.6,0.45) {\strut current};
+\end{tikzpicture}

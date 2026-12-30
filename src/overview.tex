@@ -1,0 +1,182 @@
+\section{Overview of \sysname}
+\label{sec:overview}
+
+The aim of this section is to provide a brief overview of the new recovery
+method \sysname, which satisfies quite reasonably the goals that we set forth in
+\cref{sec:goals}.
+Issues like deferred and selective restart, parallelism during restart recovery,
+and so on will be discussed in the later sections of the paper.
+
+\sysname guarantees the atomicity and durability properties of transactions in
+the face of process, transaction, system and media failures.
+For this purpose, \sysname keeps track of the changes made to the database by
+using a log and it does write-ahead logging (WAL).
+Besides logging, on a per-affected-page basis, update activities performed
+during forward processing of transactions, \sysname also logs, typically using
+compensation log records (CLRs), updates performed during partial or total
+rollbacks of transactions during both normal and restart processing.
+\cref{fig:partial_rollback} gives an example of a partial rollback in which a
+transaction, after performing three updates, rolls back two of them and then
+starts going forward again.
+Because of the undo of the two updates, two CLRs are written.
+In \sysname, CLRs have the property that they are redo-only log records.
+By appropriate chaining of the CLRs to log records written during forward
+processing, a bounded amount of logging is ensured during rollbacks, even in the
+face of repeated failures during restart or of nested rollbacks.
+This is to be contrasted with what happens in IMS, which may undo the same
+non-CLR multiple times, and in AS/400, DB2 and NonStop SQL, which, besides
+undoing the same non-CLR multiple times, may also undo CLRs one or more times
+(see \cref{fig:compensating}).
+These have caused severe problems in real-life customer situations.
+
+In \sysname, as \cref{fig:clr_chaining} shows, when the undo of a log record
+causes a CLR to be written, the CLR, besides containing a description of the
+compensating action for redo purposes, is made to contain the \emph{UndoNxtLSN}
+pointer which points to the \emph{predecessor} of the just undone log record.
+The predecessor information is readily available since every log record,
+including a CLR, contains the \emph{PrevLSN} pointer which points to the most
+recent preceding log record written by the same transaction.
+The UndoNxtLSN pointer allows us to determine precisely how much of the
+transaction has not been undone so far.
+In \cref{fig:clr_chaining}, log record 3$'$, which is the CLR for log record 3,
+points to log record 2, which is the predecessor of log record 3.
+Thus, during rollback, the UndoNxtLSN field of the most recently written CLR
+keeps track of the progress of rollback.
+It tells the system from where to continue the rollback of the transaction, if a
+system failure were to interrupt the completion of the rollback or if a nested
+rollback were to be performed.
+It lets the system bypass those log records that had already been undone.
+Since CLRs are available to describe what actions are actually performed during
+the undo of an original action, the undo action need not be, in terms of which
+page(s) is affected, the exact inverse of the original action.
+That is, logical undo which allows very high concurrency to be supported is made
+possible.
+For example, a key inserted on page 10 of a B$^+$-tree by one transaction may be
+moved to page 20 by another transaction before the key insertion is committed.
+Later, if the first transaction were to roll back, then the key will be located
+on page 20 by retraversing the tree and deleted from there.
+A CLR will be written to describe the key deletion on page 20.
+This permits page-oriented redo which is very efficient.
+\citep{mohan1990arieslhs, mohan1989ariesim} describe \sysname/LHS and
+\sysname/IM which exploit this logical undo feature.
+
+\begin{figure}[ht]
+  \centering
+  % Original: Fig. 3, p. 110 (aries.pdf page 17). Log: 1 2 3 3' 2' 4 5.
+  \input{figs/partial_rollback.tex}
+  \caption{\label{fig:partial_rollback}Partial rollback example.
+    After performing 3 actions, the transaction performs a partial rollback by
+    undoing actions 3 and 2, writing the compensation log records 3$'$ and
+    2$'$, and then starts going forward again and performs actions 4 and 5.}
+\end{figure}
+
+\begin{figure}[ht]
+  \centering
+  % Original: Fig. 4, p. 110 (aries.pdf page 17).
+  % Before failure, log: 1 2 3 3' 2'.
+  % During restart, DB2, S/38, Encompass, AS/400: 2'' 3'' 3' 2' 1'; IMS: 3' 2' 1'.
+  \input{figs/compensating.tex}
+  \caption{\label{fig:compensating}Problem of compensating compensations or
+    duplicate compensations, or both.
+    I$'$ is the CLR for I and I$''$ is the CLR for I$'$.}
+\end{figure}
+
+\sysname uses a single LSN on each page to track the page's state.
+Whenever a page is updated and a log record is written, the LSN of the log
+record is placed in the \emph{page\_LSN} field of the updated page.
+This tagging of the page with the LSN allows \sysname to precisely track, for
+restart- and media-recovery purposes, the state of the page with respect to
+logged updates for that page.
+It allows \sysname to support novel lock modes, using which, before an update
+performed on a record's field by one transaction is committed, another
+transaction may be permitted to modify the same data for specified operations.
+
+Periodically during normal processing, \sysname takes checkpoints.
+The checkpoint log records identify the transactions that are active, their
+states, and the LSNs of their most recently written log records, and also the
+modified data (dirty data) that is in the buffer pool.
+The latter information is needed to determine from where the redo pass of
+restart recovery should begin its processing.
+
+\begin{figure}[ht]
+  \centering
+  % Original: Fig. 5, p. 111 (aries.pdf page 18).
+  % Before failure, log: 1 2 3 3' 2' (3' points to 2, 2' points to 1).
+  % During restart: 1'.
+  \input{figs/clr_chaining.tex}
+  \caption{\label{fig:clr_chaining}\sysname' technique for avoiding compensating
+    compensations and duplicate compensations.
+    I$'$ is the Compensation Log Record for I. I$'$ points to the predecessor,
+    if any, of I.}
+\end{figure}
+
+During restart recovery (see \cref{fig:restart_methods}), \sysname first scans
+the log, starting from the first record of the last checkpoint, up to the end of
+the log.
+During this \emph{analysis pass}, information about dirty pages and transactions
+that were in progress at the time of the checkpoint is brought up to date as of
+the end of the log.
+The analysis pass uses the dirty pages information to determine the starting
+point ( \emph{RedoLSN}) for the log scan of the immediately following redo pass.
+The analysis pass also determines the list of transactions that are to be rolled
+back in the undo pass.
+For each in-progress transaction, the LSN of the most recently written log
+record will also be determined.
+Then, during the \emph{redo pass}, \sysname \emph{repeats history}, with respect
+to those updates logged on stable storage, but whose effects on the database
+pages did not get reflected on nonvolatile storage before the failure of the
+system.
+This is done for the updates of all transactions, including the updates of those
+transactions that had neither committed nor reached the in-doubt state of
+two-phase commit by the time of the system failure (i.e., even the missing
+updates of the so-called \emph{loser} transactions are redone).
+This essentially reestablishes the state of the database as of the time of the
+system failure.
+A log record's update is redone if the affected page's page\_LSN is less than
+the log record's LSN. No logging is performed when updates are redone.
+The redo pass obtains the locks needed to protect the uncommitted updates of
+those distributed transactions that will remain in the in-doubt (prepared)
+state~\citep{mohan1983efficient, mohan1986transaction} at the end of restart
+recovery.
+
+The next log pass is the \emph{undo pass} during which all loser transactions'
+updates are rolled back, in reverse chronological order, in a single sweep of
+the log.
+This is done by continually taking the maximum of the LSNs of the next log
+record to be processed for each of the yet-to-be-completely-undone loser
+transactions, until no transaction remains to be undone.
+Unlike during the redo pass, performing undos is not a conditional operation
+during the undo pass (and during normal undo).
+That is, \sysname does not compare the page\_LSN of the affected page to the LSN
+of the log record to decide whether or not to undo the update.
+When a non-CLR is encountered for a transaction during the undo pass, if it is
+an undo-redo or undo-only log record, then its update is undone.
+In any case, the next record to process for that transaction is determined by
+looking at the PrevLSN of that non-CLR. Since CLRs are never undone (i.e., CLRs
+are not compensated---see \cref{fig:clr_chaining}), when a CLR is encountered
+during undo, it is used just to determine the next log record to process by
+looking at the UndoNxtLSN field of the CLR.
+
+\begin{figure}[ht]
+  \centering
+  % Original: Fig. 6, p. 112 (aries.pdf page 19). Passes over the log, in order:
+  % DB2: analysis; redo nonlosers; undo losers.
+  % System R: analysis; undo losers; redo nonlosers.
+  % IMS: redo nonlosers (FP updates) & analysis; undo losers (nonFP updates).
+  % ARIES: analysis; redo ALL; undo losers.
+  \input{figs/restart_methods.tex}
+  \caption{\label{fig:restart_methods}Restart processing in different methods.}
+\end{figure}
+
+For those transactions which were already rolling back at the time of the system
+failure, \sysname will rollback only those actions that had not already been
+undone.
+This is possible since history is repeated for such transactions and since the
+last CLR written for each transaction points (directly or indirectly) to the
+next non-CLR record that is to be undone.
+The net result is that, if only page-oriented undos are involved or logical
+undos generate only CLRs, then, for rolled back transactions, the number of CLRs
+written will be exactly equal to the number of undoable log records written
+during forward processing of those transactions.
+This will be the case even if there are repeated failures during restart or if
+there are nested rollbacks.

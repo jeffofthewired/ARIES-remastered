@@ -1,0 +1,34 @@
+\begin{tikzpicture}[fig]
+  \node[heading, anchor=west] at (0,0.95) {Before failure};
+  \node[anchor=east] at (-0.2,0) {Log};
+  \draw[log line] (0,0) -- (7.2,0);
+  \logrecord{r1}{0.8}{1}
+  \logrecord{r2}{2.2}{2}
+  \logrecord{r3}{3.6}{3}
+  \logrecord[clr]{c3}{4.6}{3$'$}
+  \logrecord[clr]{c2}{5.6}{2$'$}
+  \failure{6.4}
+  \begin{scope}[yshift=-1.75cm]
+    \node[heading, anchor=west] at (0,0.75) {During restart};
+    \node[anchor=east, align=right] at (-0.2,0) {DB2, S/38,\\Encompass, AS/400};
+    \draw[log past] (0,0) -- (6.4,0);
+    \draw[log line] (6.4,0) -- (12.2,0);
+    \logrecord[clr of clr]{a}{7.2}{2$''$}
+    \logrecord[clr of clr]{b}{8.2}{3$''$}
+    \logrecord[clr]{c}{9.2}{3$'$}
+    \logrecord[clr]{d}{10.2}{2$'$}
+    \logrecord[clr]{e}{11.2}{1$'$}
+  \end{scope}
+  \begin{scope}[yshift=-2.85cm]
+    \node[anchor=east] at (-0.2,0) {IMS};
+    \draw[log past] (0,0) -- (6.4,0);
+    \draw[log line] (6.4,0) -- (12.2,0);
+    \logrecord[clr]{c}{7.2}{3$'$}
+    \logrecord[clr]{d}{8.2}{2$'$}
+    \logrecord[clr]{e}{9.2}{1$'$}
+  \end{scope}
+  \legenditem{1.2}{-3.55}{update}{Update}
+  \legenditem{3.3}{-3.55}{clr}{CLR}
+  \legenditem{5}{-3.55}{clr of clr}{CLR for a CLR}
+  \legendfailure{8.2}{-3.55}
+\end{tikzpicture}

@@ -1,0 +1,25 @@
+\begin{tikzpicture}[fig, below label/.style={note, anchor=base}]
+  \node[anchor=east] at (-0.1,0) {Log};
+  \draw[log line] (0,0) -- (11,0);
+  \foreach \s/\n/\x/\t in {update/a/1/P1, update/b/2.6/P1, other/c/4.2/P1, other/d/5.6/Commit,
+      update/e/8/P2, update/f/9.3/Commit} {
+    \node[\s] (\n) at (\x,0) {};
+    \node[below label] at (\x,-0.5) {\strut \t};
+  }
+  \node[checkpoint] at (6.8,0) {C};
+  \failure{10.2}
+  % nonvolatile storage
+  \disk{5.6}{1.6}{0.95}{1.35}
+  \node[page] (p1) at (5.15,2.15) {P1};
+  \node[page] (p2) at (6.05,2.15) {P2};
+  \draw[callout, densely dashed] (p1.west) -- (b);
+  \draw[callout, densely dashed] (p2.east) -- (e);
+  \node[note, anchor=west] at (6.75,2.6) {Nonvolatile storage};
+  \node[note, text=figRed] (redo) at (4.75,0.85) {Needs redo};
+  \draw[callout, figRed] (4.2,0.65) -- (c);
+  % legend
+  \legenditem{1.6}{-1.15}{update}{T1}
+  \legenditem{2.8}{-1.15}{other}{T2}
+  \legendcheckpoint{4.1}{-1.15}
+  \legendfailure{6.5}{-1.15}
+\end{tikzpicture}

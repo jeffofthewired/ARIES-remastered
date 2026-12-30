@@ -1,0 +1,90 @@
+% Shared TikZ vocabulary for every diagram in figs/. Loaded once from main.tex.
+\usetikzlibrary{arrows.meta,shapes.geometric,decorations.pathreplacing,backgrounds}
+
+% Palette. Shapes and line styles repeat every colour distinction, so the
+% figures still read in greyscale.
+\definecolor{figInk}{HTML}{2B3440}    % log line, labels
+\definecolor{figMuted}{HTML}{7A8594}  % secondary labels, guides
+\definecolor{figPanel}{HTML}{F3F5F8}  % panel backgrounds
+\definecolor{figBlue}{HTML}{2F6DB5}   % updates, redo, transaction T1
+\definecolor{figOrange}{HTML}{D9772B} % CLRs, undo
+\definecolor{figPurple}{HTML}{7B4FA3} % transaction T2
+\definecolor{figRed}{HTML}{C93A3A}    % failure, errors
+
+\tikzset{
+  fig/.style={x=1cm, y=1cm, line cap=round, line join=round,
+    every node/.append style={text=figInk}, font=\small},
+  % the log
+  log line/.style={figInk, line width=0.9pt, -{Stealth[length=6pt,width=5pt]}},
+  log past/.style={figMuted, line width=0.7pt, dash pattern=on 2.5pt off 2.5pt},
+  % log records
+  record/.style={circle, inner sep=0pt, minimum size=6.5pt, line width=1pt},
+  update/.style={record, draw=figBlue, fill=figBlue},
+  open update/.style={record, draw=figBlue, fill=white},
+  other/.style={record, draw=figPurple, fill=white},
+  clr/.style={record, diamond, minimum size=8.5pt, draw=figOrange, fill=figOrange},
+  clr of clr/.style={clr, fill=white},
+  checkpoint/.style={circle, inner sep=0pt, minimum size=12pt, draw=figInk,
+    line width=0.8pt, fill=white, font=\scriptsize\bfseries},
+  % pointers and annotations
+  pointer/.style={figOrange, line width=0.9pt, -{Stealth[length=5pt,width=4.5pt]}},
+  prev/.style={pointer, figBlue},
+  callout/.style={figMuted, line width=0.8pt, -{Stealth[length=5pt,width=4.5pt]}},
+  brace/.style={figMuted, line width=0.8pt,
+    decorate, decoration={brace, amplitude=5pt, mirror}},
+  note/.style={font=\footnotesize, align=center},
+  heading/.style={font=\footnotesize\bfseries, text=figMuted},
+  page/.style={draw=figBlue, fill=white, line width=0.8pt, inner sep=0pt,
+    minimum width=0.5cm, minimum height=0.6cm, font=\footnotesize},
+  panel/.style={fill=figPanel, rounded corners=3pt},
+}
+
+% \logrecord[style]{name}{x}{label}: a record on the log line y=0.
+\newcommand{\logrecord}[4][update]{%
+  \node[#1] (#2) at (#3,0) {};
+  \node[anchor=base] at (#3,0.27) {\strut #4};}
+
+% \backpointer[style]{from}{to}: arc below the log from a record to an earlier one.
+\newcommand{\backpointer}[3][pointer]{%
+  \draw[#1] (#2) to[out=-115, in=-65, looseness=0.85] (#3);}
+
+% \failure{x}: lightning bolt cutting the log line y=0.
+\newcommand{\failurebolt}{(0.17,0.42) -- (-0.08,-0.05) -- (0.08,0.05) -- (-0.17,-0.42)}
+\newcommand{\failure}[1]{%
+  \begin{scope}[shift={(#1,0)}]
+    \draw[white, line width=4pt] \failurebolt;
+    \draw[figRed, line width=1.3pt] \failurebolt;
+  \end{scope}}
+
+% \disk{x}{y}{half width}{height}: nonvolatile storage, (x,y) = centre of its base.
+\newcommand{\disk}[4]{%
+  \begin{scope}[shift={(#1,#2)}]
+    \draw[figInk, fill=figPanel, line width=0.8pt]
+      (-#3,#4) -- (-#3,0) arc[start angle=180, end angle=360, x radius=#3, y radius=0.28*#3]
+      -- (#3,#4);
+    \draw[figInk, fill=white, line width=0.8pt] (0,#4) ellipse[x radius=#3, y radius=0.28*#3];
+  \end{scope}}
+
+% \writepage{x}{page content}: updated page written to disk at log position x.
+\newcommand{\writepage}[2]{%
+  \disk{#1}{1.25}{0.45}{0.95}
+  \node[page] at (#1,1.6) {#2};
+  \draw[figBlue, line width=2.4pt, -{Triangle[length=6pt,width=8pt]}] (#1,0.2) -- (#1,1.02);
+  \node[note, anchor=west] at (#1+0.6,1.6) {Write updated page};}
+
+% Legend entries: \legenditem{x}{y}{node style}{text}, \legendfailure{x}{y},
+% \legendline{x}{y}{line style}{text}.
+\newcommand{\legenditem}[4]{%
+  \node[#3] at (#1,#2) {};
+  \node[note, anchor=west] at (#1+0.2,#2) {\strut #4};}
+\newcommand{\legendcheckpoint}[2]{%
+  \node[checkpoint] at (#1,#2) {C};
+  \node[note, anchor=west] at (#1+0.25,#2) {\strut Checkpoint};}
+\newcommand{\legendfailure}[2]{%
+  \begin{scope}[shift={(#1,#2)}, scale=0.45]
+    \draw[figRed, line width=1.1pt] \failurebolt;
+  \end{scope}
+  \node[note, anchor=west] at (#1+0.12,#2) {\strut Failure};}
+\newcommand{\legendline}[4]{%
+  \draw[#3] (#1,#2) -- (#1+0.65,#2);
+  \node[note, anchor=west] at (#1+0.7,#2) {\strut #4};}
